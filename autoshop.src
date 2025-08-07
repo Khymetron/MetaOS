@@ -1,0 +1,100 @@
+// -- Autoshop generates a random hackshop, connects and downloads files/libs
+// -- Change files/libs : "prereqs = ["lib1","lib2","fileA","fileB"]"
+// -- Module conversion easy
+
+clientService = include_lib("/lib/aptclient.so")
+if not clientService then
+  clientService = include_lib(current_path + "/aptclient.so")
+end if
+if not clientService then exit("Error: Can't find aptclient library in the /lib path or the current folder")
+
+randomIp = function()
+    while true
+        ip = floor((rnd * 255) + 1)+"."+floor((rnd * 255) + 1)+"."+floor((rnd * 255) + 1)+"."+floor((rnd * 255) + 1)
+        if not is_valid_ip(ip) then continue
+        if is_lan_ip(ip) then continue
+        return ip
+    end while
+end function
+
+getRouter = function(ip)
+	router = get_router(ip)
+	if not router then router = get_switch(ip)
+	if not router then return null
+	return router
+end function
+
+hasRepoService = function(router)
+    for lanIp in router.devices_lan_ip
+        ports = router.device_ports(lanIp)
+        for port in ports
+            if router.port_info(port).split(" ")[0] == "repository" then return true
+        end for
+    end for
+    return null
+end function
+
+installPrereqs = function(locShop)
+	print char(10)+"<color=green><b>[*]Localized: "+locShop+"</b></color>"
+	if clientService then
+		sources = get_shell.host_computer.File("/etc/apt/sources.txt")
+		if sources and sources.has_permission("r") then
+			inSource = false
+			sources = sources.get_content.split("\n")
+			for source in sources
+				source = source.split(":")
+				if source[0] == "    "+locShop+"" then inSource = true
+			end for
+			if not inSource then
+				print char(10)+"[*]Adding repo to source file. . ."
+				clientService.add_repo(locShop,1542)
+				clientService.update
+				wait(.5)
+				
+				print char(10)+"[*]Checking for crypto.so updates. . ."
+				cryptoUpdate = clientService.check_upgrade("/lib/crypto.so")
+				wait(.5)
+				
+				if not cryptoUpdate then
+					print "<color=orange><b>[*]No update(s) available</b></color>"
+				else
+					print "[*]Updating crypto.so. . ."
+					clientService.install("crypto.so")
+					print "[*]crypto.so has been installed"
+				end if
+			end if
+			print char(10)+"[*]Installing libraries and .exe prereqs. . ."
+			clientService.install("AdminMonitor.exe","/usr/bin")
+			print "[*]AdminMonitor has been installed"+char(10)
+			wait(.5)
+			
+			prereqs = ["metaxploit.so","blockchain.so","decipher","scanrouter","scanlib","sniffer"]
+			for req in prereqs
+				print "[*]"+req
+				clientService.install(req)
+				wait(.3)
+			end for
+			clientService.del_repo(locShop)
+			clientService.update
+		end if
+	end if
+	exit char(10)+"<color=blue><b>[*]Prerequisite installation successful</b></color>"
+end function
+
+main = function()
+    while true
+        ip = randomIp
+        router = getRouter(ip)
+        if not router then continue
+        if not hasRepoService(router) then continue
+		installPrereqs(ip)
+    end while
+end function
+
+print char(10)+"<size=175%><color=blue><b>///// AutoShop \\\\\</b></color></size>"
+wait(.3)
+print "<size=75%><b>Initialized: "+current_date+"</b></size>"+char(10)
+wait(.5)
+
+print "[*]Running addresses"+char(10)+"[*]This may take a while depending on your system specs. . . . ."
+main
